@@ -66,9 +66,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
+import com.luma.agent.ai.ChatTurn
+import com.luma.agent.ai.GeminiApi
+import com.luma.agent.ai.SecureApiKeyStore
 import com.luma.agent.data.LumaDatabase
 import com.luma.agent.data.MessageEntity
 import com.luma.agent.data.NoteEntity
@@ -418,62 +422,176 @@ private fun EmptyCard(title: String, description: String) {
 
 @Composable
 private fun ChatScreen(database: LumaDatabase) {
+    val context = LocalContext.current
     val dao = database.lumaDao()
     val messages by dao.observeMessages().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var draft by rememberSaveable { mutableStateOf("") }
+    var isSending by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    val api = remember { GeminiApi() }
+
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Text("Чат с LUMA", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Text("История переписки сохраняется на устройстве.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(12.dp))
-        Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
-            Text("История сохраняется на телефоне. На этапе 5 подключим AI через интернет; локальная модель останется дополнительной опцией.", Modifier.padding(14.dp), color = MaterialTheme.colorScheme.onSecondaryContainer)
-        }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Ответы Gemini · история хранится на телефоне", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(10.dp))
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             items(messages, key = { it.id }) { message ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.isFromUser) Arrangement.End else Arrangement.Start) {
-                    Surface(shape = RoundedCornerShape(18.dp), color = if (message.isFromUser) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant) {
-                        Text(message.text, Modifier.padding(horizontal = 14.dp, vertical = 10.dp), color = if (message.isFromUser) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = if (message.isFromUser) Arrangement.End else Arrangement.Start
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = if (message.isFromUser) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
+                    ) {
+                        Text(
+                            message.text,
+                            Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            color = if (message.isFromUser) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+            if (isSending) {
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Text("LUMA думает…", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
         }
+        if (errorMessage != null) {
+            Text(errorMessage!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            Spacer(Modifier.height(6.dp))
+        }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
-                value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f),
-                placeholder = { Text("Напиши сообщение…") }, maxLines = 4,
+                value = draft,
+                onValueChange = { draft = it; errorMessage = null },
+                modifier = Modifier.weight(1f),
+                placeholder = { Text("Напиши сообщение…") },
+                maxLines = 4,
+                enabled = !isSending,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                        cursorColor = MaterialTheme.colorScheme.primary,
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                        focusedLabelColor = MaterialTheme.colorScheme.primary,
-                        unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        focusedContainerColor = MaterialTheme.colorScheme.surface,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surface
-                    )
+                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    cursorColor = MaterialTheme.colorScheme.primary,
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                )
             )
-            FilledIconButton(onClick = {
-                val text = draft.trim()
-                if (text.isNotEmpty()) {
-                    scope.launch { dao.insertMessage(MessageEntity(text = text, isFromUser = true)) }
-                    draft = ""
-                }
-            }, enabled = draft.isNotBlank()) { Icon(Icons.Rounded.Send, contentDescription = "Сохранить сообщение") }
+            FilledIconButton(
+                onClick = {
+                    val text = draft.trim()
+                    if (text.isNotEmpty() && !isSending) {
+                        val apiKey = SecureApiKeyStore.read(context)
+                        if (apiKey.isNullOrBlank()) {
+                            errorMessage = "Сначала добавь Gemini API-ключ в разделе «Настройки»."
+                        } else {
+                            draft = ""
+                            errorMessage = null
+                            isSending = true
+                            scope.launch {
+                                try {
+                                    dao.insertMessage(MessageEntity(text = text, isFromUser = true))
+                                    val history = messages.takeLast(14).map {
+                                        ChatTurn(if (it.isFromUser) "user" else "assistant", it.text)
+                                    } + ChatTurn("user", text)
+                                    val answer = api.reply(apiKey, history)
+                                    dao.insertMessage(MessageEntity(text = answer, isFromUser = false))
+                                } catch (error: Exception) {
+                                    errorMessage = error.message ?: "Не удалось получить ответ. Проверь подключение к интернету."
+                                } finally {
+                                    isSending = false
+                                }
+                            }
+                        }
+                    }
+                },
+                enabled = draft.isNotBlank() && !isSending
+            ) { Icon(Icons.Rounded.Send, contentDescription = "Отправить сообщение") }
         }
-        TextButton(onClick = { scope.launch { dao.clearMessages() } }, modifier = Modifier.align(Alignment.End)) { Text("Очистить историю") }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(
+                onClick = { scope.launch { dao.clearMessages() }; errorMessage = null },
+                enabled = !isSending
+            ) { Text("Очистить историю") }
+        }
     }
 }
 
 @Composable
 private fun SettingsScreen() {
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val context = LocalContext.current
+    var apiKey by rememberSaveable { mutableStateOf("") }
+    var configured by remember { mutableStateOf(SecureApiKeyStore.read(context) != null) }
+    var showSaved by remember { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
         Text("Настройки", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         InfoCard("Устройство", "Redmi Note 13 4G · 8 ГБ RAM")
-        InfoCard("Режим AI", "На этапе 5 подключим облачную AI-модель. Локальный режим будет дополнительной опцией.")
-        InfoCard("Версия", "LUMA Agent 0.3.1 · исправления")
+        Text("Подключение AI", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        Text(
+            "LUMA использует Gemini API через интернет. Создай бесплатный API-ключ в Google AI Studio и добавь его ниже.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        OutlinedTextField(
+            value = apiKey,
+            onValueChange = { apiKey = it.trim(); showSaved = false },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Gemini API-ключ") },
+            placeholder = { Text("Вставь ключ сюда") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                cursorColor = MaterialTheme.colorScheme.primary,
+                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                focusedLabelColor = MaterialTheme.colorScheme.primary,
+                unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                focusedContainerColor = MaterialTheme.colorScheme.surface,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surface
+            )
+        )
+        Text(
+            if (configured) "API-ключ сохранён на устройстве." else "API-ключ ещё не добавлен.",
+            color = if (configured) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.material3.Button(
+                onClick = {
+                    SecureApiKeyStore.save(context, apiKey)
+                    apiKey = ""
+                    configured = true
+                    showSaved = true
+                },
+                enabled = apiKey.isNotBlank()
+            ) { Text("Сохранить ключ") }
+            if (configured) {
+                TextButton(onClick = {
+                    SecureApiKeyStore.clear(context)
+                    apiKey = ""
+                    configured = false
+                    showSaved = false
+                }) { Text("Удалить") }
+            }
+        }
+        if (showSaved) Text("Ключ зашифрован и сохранён.", color = MaterialTheme.colorScheme.primary)
+        InfoCard("Бесплатный доступ", "Доступность модели и лимиты определяются Google AI Studio. При исчерпании квоты LUMA покажет сообщение об ошибке.")
+        InfoCard("Приватность", "В Gemini отправляются сообщения чата. Заметки и задачи не передаются.")
+        InfoCard("Версия", "LUMA Agent 0.4.0 · AI")
         InfoCard("Хранение", "Room · локальная база данных на устройстве")
     }
 }
