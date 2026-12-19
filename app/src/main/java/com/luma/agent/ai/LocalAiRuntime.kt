@@ -53,15 +53,15 @@ object LocalAiRuntime {
     ): String {
         val engine = ensureLoaded(context)
         val conversation = buildString {
-            previousMessages.takeLast(8).forEach { message ->
+            previousMessages.takeLast(4).forEach { message ->
                 append(if (message.isFromUser) "Пользователь: " else "LUMA: ")
-                append(message.text.take(1_500))
+                append(message.text.take(700))
                 append("\n")
             }
             append("Пользователь: ")
             append(userMessage)
         }
-        val chunks = engine.sendUserPrompt(conversation, predictLength = 256).toList()
+        val chunks = engine.sendUserPrompt(conversation, predictLength = 96).toList()
         return chunks.joinToString(separator = "").trim().ifBlank {
             "Не получилось сформировать ответ. Попробуй задать вопрос иначе."
         }
