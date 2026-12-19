@@ -5,7 +5,7 @@ import com.arm.aichat.AiChat
 import com.arm.aichat.InferenceEngine
 import com.luma.agent.data.MessageEntity
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
@@ -49,7 +49,8 @@ object LocalAiRuntime {
     suspend fun reply(
         context: Context,
         previousMessages: List<MessageEntity>,
-        userMessage: String
+        userMessage: String,
+        onToken: (String) -> Unit = {}
     ): String {
         val engine = ensureLoaded(context)
         val conversation = buildString {
@@ -61,8 +62,12 @@ object LocalAiRuntime {
             append("Пользователь: ")
             append(userMessage)
         }
-        val chunks = engine.sendUserPrompt(conversation, predictLength = 96).toList()
-        return chunks.joinToString(separator = "").trim().ifBlank {
+        val answer = StringBuilder()
+        engine.sendUserPrompt(conversation, predictLength = 96).collect { token ->
+            answer.append(token)
+            onToken(token)
+        }
+        return answer.toString().trim().ifBlank {
             "Не получилось сформировать ответ. Попробуй задать вопрос иначе."
         }
     }
