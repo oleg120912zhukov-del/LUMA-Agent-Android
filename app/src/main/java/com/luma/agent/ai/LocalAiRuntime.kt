@@ -32,9 +32,9 @@ object LocalAiRuntime {
                     it is InferenceEngine.State.Error
             }
             if (state is InferenceEngine.State.Error) {
-                engine.cleanUp()
+                throw state.exception
             }
-            if (state is InferenceEngine.State.Initialized || state is InferenceEngine.State.Error) {
+            if (state is InferenceEngine.State.Initialized) {
                 val model = LocalModelManager.modelFile(context)
                 require(model.exists() && model.length() > 0L) {
                     "Сначала скачай модель в разделе «Настройки»."
