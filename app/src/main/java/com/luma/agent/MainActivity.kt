@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -55,6 +57,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -66,13 +70,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
-import com.luma.agent.ai.ChatTurn
-import com.luma.agent.ai.GeminiApi
-import com.luma.agent.ai.SecureApiKeyStore
+import com.luma.agent.ai.LocalAiRuntime
+import com.luma.agent.ai.LocalModelManager
 import com.luma.agent.data.LumaDatabase
 import com.luma.agent.data.MessageEntity
 import com.luma.agent.data.NoteEntity
@@ -428,22 +430,20 @@ private fun ChatScreen(database: LumaDatabase) {
     val scope = rememberCoroutineScope()
     var draft by rememberSaveable { mutableStateOf("") }
     var isSending by remember { mutableStateOf(false) }
+    var liveAnswer by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
-    val api = remember { GeminiApi() }
+    var modelInstalled by remember { mutableStateOf(LocalModelManager.modelFile(context).exists()) }
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Text("Чат с LUMA", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Text("Ответы Gemini · история хранится на телефоне", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Локальная нейросеть · без интернета после загрузки модели", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (!modelInstalled) {
+            Text("Сначала скачай модель в разделе «Настройки».", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+        }
         Spacer(Modifier.height(10.dp))
-        LazyColumn(
-            Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(messages, key = { it.id }) { message ->
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = if (message.isFromUser) Arrangement.End else Arrangement.Start
-                ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.isFromUser) Arrangement.End else Arrangement.Start) {
                     Surface(
                         shape = RoundedCornerShape(18.dp),
                         color = if (message.isFromUser) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
@@ -458,9 +458,19 @@ private fun ChatScreen(database: LumaDatabase) {
             }
             if (isSending) {
                 item {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        Text("LUMA думает…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                        if (liveAnswer.isBlank()) {
+                            Row(
+                                Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                Text("LUMA готовит ответ…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        } else {
+                            Text(liveAnswer, Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
+                        }
                     }
                 }
             }
@@ -492,24 +502,26 @@ private fun ChatScreen(database: LumaDatabase) {
                 onClick = {
                     val text = draft.trim()
                     if (text.isNotEmpty() && !isSending) {
-                        val apiKey = SecureApiKeyStore.read(context)
-                        if (apiKey.isNullOrBlank()) {
-                            errorMessage = "Сначала добавь Gemini API-ключ в разделе «Настройки»."
+                        if (!LocalModelManager.modelFile(context).exists()) {
+                            modelInstalled = false
+                            errorMessage = "Сначала скачай модель в разделе «Настройки»."
                         } else {
+                            val previousMessages = messages.takeLast(8)
                             draft = ""
                             errorMessage = null
                             isSending = true
+                            liveAnswer = ""
                             scope.launch {
                                 try {
                                     dao.insertMessage(MessageEntity(text = text, isFromUser = true))
-                                    val history = messages.takeLast(14).map {
-                                        ChatTurn(if (it.isFromUser) "user" else "assistant", it.text)
-                                    } + ChatTurn("user", text)
-                                    val answer = api.reply(apiKey, history)
+                                    val answer = LocalAiRuntime.reply(context, previousMessages, text) { token ->
+                                        liveAnswer += token
+                                    }
                                     dao.insertMessage(MessageEntity(text = answer, isFromUser = false))
                                 } catch (error: Exception) {
-                                    errorMessage = error.message ?: "Не удалось получить ответ. Проверь подключение к интернету."
+                                    errorMessage = error.message ?: "Не удалось запустить локальную модель."
                                 } finally {
+                                    liveAnswer = ""
                                     isSending = false
                                 }
                             }
@@ -520,10 +532,9 @@ private fun ChatScreen(database: LumaDatabase) {
             ) { Icon(Icons.Rounded.Send, contentDescription = "Отправить сообщение") }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(
-                onClick = { scope.launch { dao.clearMessages() }; errorMessage = null },
-                enabled = !isSending
-            ) { Text("Очистить историю") }
+            TextButton(onClick = { scope.launch { dao.clearMessages() }; errorMessage = null }, enabled = !isSending) {
+                Text("Очистить историю")
+            }
         }
     }
 }
@@ -531,67 +542,75 @@ private fun ChatScreen(database: LumaDatabase) {
 @Composable
 private fun SettingsScreen() {
     val context = LocalContext.current
-    var apiKey by rememberSaveable { mutableStateOf("") }
-    var configured by remember { mutableStateOf(SecureApiKeyStore.read(context) != null) }
-    var showSaved by remember { mutableStateOf(false) }
-    Column(
-        Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
+    val scope = rememberCoroutineScope()
+    var modelInstalled by remember { mutableStateOf(LocalModelManager.modelFile(context).exists()) }
+    var downloading by remember { mutableStateOf(false) }
+    var progress by remember { mutableFloatStateOf(0f) }
+    var downloadedBytes by remember { mutableLongStateOf(0L) }
+    var totalBytes by remember { mutableLongStateOf(-1L) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Настройки", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         InfoCard("Устройство", "Redmi Note 13 4G · 8 ГБ RAM")
-        Text("Подключение AI", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        Text("Локальный AI", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        InfoCard("Модель", LocalModelManager.MODEL_NAME)
         Text(
-            "LUMA использует Gemini API через интернет. Создай бесплатный API-ключ в Google AI Studio и добавь его ниже.",
+            "Модель скачивается один раз. После загрузки чат работает без интернета, аккаунтов и API-ключей.",
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        OutlinedTextField(
-            value = apiKey,
-            onValueChange = { apiKey = it.trim(); showSaved = false },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Gemini API-ключ") },
-            placeholder = { Text("Вставь ключ сюда") },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                cursorColor = MaterialTheme.colorScheme.primary,
-                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                focusedLabelColor = MaterialTheme.colorScheme.primary,
-                unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                focusedContainerColor = MaterialTheme.colorScheme.surface,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surface
-            )
-        )
-        Text(
-            if (configured) "API-ключ сохранён на устройстве." else "API-ключ ещё не добавлен.",
-            color = if (configured) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Text("Размер загрузки: ${LocalModelManager.MODEL_SIZE_LABEL}. Освободи не менее 1,5 ГБ памяти.")
+        if (downloading) {
+            androidx.compose.material3.LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+            val downloadedMb = downloadedBytes / (1024 * 1024)
+            val totalMb = totalBytes / (1024 * 1024)
+            Text(if (totalBytes > 0) "Загружено: $downloadedMb / $totalMb МБ" else "Загружено: $downloadedMb МБ")
+        }
+        if (errorMessage != null) {
+            Text(errorMessage!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             androidx.compose.material3.Button(
                 onClick = {
-                    SecureApiKeyStore.save(context, apiKey)
-                    apiKey = ""
-                    configured = true
-                    showSaved = true
+                    errorMessage = null
+                    downloading = true
+                    progress = 0f
+                    scope.launch {
+                        try {
+                            LocalModelManager.download(context) { downloaded, total ->
+                                downloadedBytes = downloaded
+                                totalBytes = total
+                                progress = if (total > 0) (downloaded.toFloat() / total).coerceIn(0f, 1f) else 0f
+                            }
+                            modelInstalled = true
+                        } catch (error: Exception) {
+                            errorMessage = error.message ?: "Не удалось скачать модель."
+                        } finally {
+                            downloading = false
+                        }
+                    }
                 },
-                enabled = apiKey.isNotBlank()
-            ) { Text("Сохранить ключ") }
-            if (configured) {
+                enabled = !downloading && !modelInstalled
+            ) { Text(if (downloading) "Загрузка…" else if (modelInstalled) "Модель установлена" else "Скачать модель") }
+            if (modelInstalled && !downloading) {
                 TextButton(onClick = {
-                    SecureApiKeyStore.clear(context)
-                    apiKey = ""
-                    configured = false
-                    showSaved = false
-                }) { Text("Удалить") }
+                    scope.launch {
+                        try {
+                            LocalAiRuntime.unload(context)
+                            LocalModelManager.delete(context)
+                            modelInstalled = false
+                        } catch (error: Exception) {
+                            errorMessage = error.message ?: "Не удалось выгрузить модель."
+                        }
+                    }
+                }) { Text("Удалить модель") }
             }
         }
-        if (showSaved) Text("Ключ зашифрован и сохранён.", color = MaterialTheme.colorScheme.primary)
-        InfoCard("Бесплатный доступ", "Доступность модели и лимиты определяются Google AI Studio. При исчерпании квоты LUMA покажет сообщение об ошибке.")
-        InfoCard("Приватность", "В Gemini отправляются сообщения чата. Заметки и задачи не передаются.")
-        InfoCard("Версия", "LUMA Agent 0.4.0 · AI")
+        if (modelInstalled) Text("Модель готова. Открой вкладку «Чат» и общайся офлайн.", color = MaterialTheme.colorScheme.primary)
+        InfoCard("Приватность", "Запросы к нейросети обрабатываются на телефоне. Сообщения, заметки и задачи не отправляются AI-провайдеру. Интернет нужен только для первоначальной загрузки модели.")
+        InfoCard("Для разных возрастов", "В LUMA предусмотрены базовые инструкции безопасного общения. Ответы нейросети могут ошибаться и не заменяют помощь взрослого или специалиста в важных ситуациях.")
+        InfoCard("Лицензия модели", "Qwen2.5 · Apache 2.0. Модель предоставляется отдельно от приложения.")
+        InfoCard("Версия", "LUMA Agent 0.5.0 · Local AI")
         InfoCard("Хранение", "Room · локальная база данных на устройстве")
     }
 }
