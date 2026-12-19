@@ -30,7 +30,7 @@ The model is a starting point, not a guarantee of high-end assistant quality. De
 6. Add age-appropriate safety guidance and conservative handling of harmful requests. An open model license does not itself make model output suitable for every age.
 7. Keep the existing Room database and Material 3 interface.
 
-## Migration plan
+## Implementation status (in this branch)\n\n- Added the upstream llama.cpp Android JNI binding and Kotlin inference engine, pinned to commit `3e3b487943e5c9608533476ae7edf35f748074f8`.\n- Added an ARM64-only CMake build using the official llama.cpp source and common chat-template support.\n- Added an on-demand GGUF downloader with free-space checks, progress reporting, temporary-file cleanup, and GGUF magic validation.\n- Replaced Gemini chat and API-key settings with local inference; chat requests are not sent to an AI provider.\n- Limited the initial native context to 3072 tokens for mid-range devices.\n- CI/device testing is still required; this branch is not yet a verified release.\n\n## Migration plan
 
 1. Integrate and build the native llama.cpp runtime for Android ARM64.
 2. Add a model manager and resumable download/verification flow.
