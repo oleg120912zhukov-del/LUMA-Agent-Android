@@ -44,6 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -324,8 +325,42 @@ private fun MemoryScreen(database: LumaDatabase) {
             title = { Text("Новая заметка") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = noteTitle, onValueChange = { noteTitle = it }, label = { Text("Заголовок") }, singleLine = true)
-                    OutlinedTextField(value = noteBody, onValueChange = { noteBody = it }, label = { Text("Текст заметки") }, minLines = 3)
+                    OutlinedTextField(
+                        value = noteTitle,
+                        onValueChange = { noteTitle = it },
+                        label = { Text("Заголовок") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        cursorColor = MaterialTheme.colorScheme.primary,
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                        focusedLabelColor = MaterialTheme.colorScheme.primary,
+                        unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        focusedContainerColor = MaterialTheme.colorScheme.surface,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                    )
+                    )
+                    OutlinedTextField(
+                        value = noteBody,
+                        onValueChange = { noteBody = it },
+                        label = { Text("Текст заметки") },
+                        minLines = 3,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        cursorColor = MaterialTheme.colorScheme.primary,
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                        focusedLabelColor = MaterialTheme.colorScheme.primary,
+                        unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        focusedContainerColor = MaterialTheme.colorScheme.surface,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                    )
+                    )
                 }
             },
             confirmButton = {
@@ -342,7 +377,24 @@ private fun MemoryScreen(database: LumaDatabase) {
         AlertDialog(
             onDismissRequest = { showTaskDialog = false },
             title = { Text("Новая задача") },
-            text = { OutlinedTextField(value = taskTitle, onValueChange = { taskTitle = it }, label = { Text("Что нужно сделать?") }, singleLine = true) },
+            text = { OutlinedTextField(
+                value = taskTitle,
+                onValueChange = { taskTitle = it },
+                label = { Text("Что нужно сделать?") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                colors = colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        cursorColor = MaterialTheme.colorScheme.primary,
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                        focusedLabelColor = MaterialTheme.colorScheme.primary,
+                        unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        focusedContainerColor = MaterialTheme.colorScheme.surface,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                    )
+            ) },
             confirmButton = {
                 TextButton(enabled = taskTitle.isNotBlank(), onClick = {
                     scope.launch { dao.insertTask(TaskEntity(title = taskTitle.trim())) }
@@ -375,7 +427,7 @@ private fun ChatScreen(database: LumaDatabase) {
         Text("История переписки сохраняется на устройстве.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(12.dp))
         Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
-            Text("Локальная история уже работает. Ответы нейросети подключим на этапе 5.", Modifier.padding(14.dp), color = MaterialTheme.colorScheme.onSecondaryContainer)
+            Text("История сохраняется на телефоне. На этапе 5 подключим AI через интернет; локальная модель останется дополнительной опцией.", Modifier.padding(14.dp), color = MaterialTheme.colorScheme.onSecondaryContainer)
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(messages, key = { it.id }) { message ->
@@ -389,8 +441,19 @@ private fun ChatScreen(database: LumaDatabase) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f),
-                placeholder = { Text("Сохрани сообщение…") }, maxLines = 4,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
+                placeholder = { Text("Напиши сообщение…") }, maxLines = 4,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                colors = colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        cursorColor = MaterialTheme.colorScheme.primary,
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                        focusedLabelColor = MaterialTheme.colorScheme.primary,
+                        unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        focusedContainerColor = MaterialTheme.colorScheme.surface,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                    )
             )
             FilledIconButton(onClick = {
                 val text = draft.trim()
@@ -409,8 +472,8 @@ private fun SettingsScreen() {
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Настройки", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         InfoCard("Устройство", "Redmi Note 13 4G · 8 ГБ RAM")
-        InfoCard("Режим AI", "Локальная модель будет подключена на этапе 5.")
-        InfoCard("Версия", "LUMA Agent 0.3.0 · этап 4")
+        InfoCard("Режим AI", "На этапе 5 подключим облачную AI-модель. Локальный режим будет дополнительной опцией.")
+        InfoCard("Версия", "LUMA Agent 0.3.1 · исправления")
         InfoCard("Хранение", "Room · локальная база данных на устройстве")
     }
 }
