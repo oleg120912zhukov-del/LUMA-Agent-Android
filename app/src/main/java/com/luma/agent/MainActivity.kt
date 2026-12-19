@@ -430,6 +430,7 @@ private fun ChatScreen(database: LumaDatabase) {
     val scope = rememberCoroutineScope()
     var draft by rememberSaveable { mutableStateOf("") }
     var isSending by remember { mutableStateOf(false) }
+    var liveAnswer by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var modelInstalled by remember { mutableStateOf(LocalModelManager.modelFile(context).exists()) }
 
@@ -457,9 +458,19 @@ private fun ChatScreen(database: LumaDatabase) {
             }
             if (isSending) {
                 item {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        Text("LUMA думает на устройстве…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                        if (liveAnswer.isBlank()) {
+                            Row(
+                                Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                Text("LUMA готовит ответ…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        } else {
+                            Text(liveAnswer, Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
+                        }
                     }
                 }
             }
@@ -499,14 +510,18 @@ private fun ChatScreen(database: LumaDatabase) {
                             draft = ""
                             errorMessage = null
                             isSending = true
+                            liveAnswer = ""
                             scope.launch {
                                 try {
                                     dao.insertMessage(MessageEntity(text = text, isFromUser = true))
-                                    val answer = LocalAiRuntime.reply(context, previousMessages, text)
+                                    val answer = LocalAiRuntime.reply(context, previousMessages, text) { token ->
+                                        liveAnswer += token
+                                    }
                                     dao.insertMessage(MessageEntity(text = answer, isFromUser = false))
                                 } catch (error: Exception) {
                                     errorMessage = error.message ?: "Не удалось запустить локальную модель."
                                 } finally {
+                                    liveAnswer = ""
                                     isSending = false
                                 }
                             }
