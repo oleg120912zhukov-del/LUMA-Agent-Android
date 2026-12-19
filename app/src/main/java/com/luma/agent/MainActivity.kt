@@ -331,7 +331,7 @@ private fun MemoryScreen(database: LumaDatabase) {
                         label = { Text("Заголовок") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
-                        colors = colors = OutlinedTextFieldDefaults.colors(
+                        colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = MaterialTheme.colorScheme.onSurface,
                         unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
                         cursorColor = MaterialTheme.colorScheme.primary,
@@ -349,7 +349,7 @@ private fun MemoryScreen(database: LumaDatabase) {
                         label = { Text("Текст заметки") },
                         minLines = 3,
                         modifier = Modifier.fillMaxWidth(),
-                        colors = colors = OutlinedTextFieldDefaults.colors(
+                        colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = MaterialTheme.colorScheme.onSurface,
                         unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
                         cursorColor = MaterialTheme.colorScheme.primary,
@@ -383,7 +383,7 @@ private fun MemoryScreen(database: LumaDatabase) {
                 label = { Text("Что нужно сделать?") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
-                colors = colors = OutlinedTextFieldDefaults.colors(
+                colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = MaterialTheme.colorScheme.onSurface,
                         unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
                         cursorColor = MaterialTheme.colorScheme.primary,
@@ -443,7 +443,7 @@ private fun ChatScreen(database: LumaDatabase) {
                 value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f),
                 placeholder = { Text("Напиши сообщение…") }, maxLines = 4,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                colors = colors = OutlinedTextFieldDefaults.colors(
+                colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = MaterialTheme.colorScheme.onSurface,
                         unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
                         cursorColor = MaterialTheme.colorScheme.primary,
