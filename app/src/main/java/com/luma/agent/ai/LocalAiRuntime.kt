@@ -6,6 +6,8 @@ import com.arm.aichat.InferenceEngine
 import com.luma.agent.data.MessageEntity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
@@ -30,9 +32,9 @@ object LocalAiRuntime {
                     it is InferenceEngine.State.Error
             }
             if (state is InferenceEngine.State.Error) {
-                throw state.exception
+                engine.cleanUp()
             }
-            if (state is InferenceEngine.State.Initialized) {
+            if (state is InferenceEngine.State.Initialized || state is InferenceEngine.State.Error) {
                 val model = LocalModelManager.modelFile(context)
                 require(model.exists() && model.length() > 0L) {
                     "Сначала скачай модель в разделе «Настройки»."
@@ -67,14 +69,16 @@ object LocalAiRuntime {
 
     suspend fun unload(context: Context) {
         val engine = AiChat.getInferenceEngine(context.applicationContext)
-        mutex.withLock {
-            val state = engine.state.first {
-                it is InferenceEngine.State.Initialized ||
-                    it is InferenceEngine.State.ModelReady ||
-                    it is InferenceEngine.State.Error
-            }
-            if (state is InferenceEngine.State.ModelReady || state is InferenceEngine.State.Error) {
-                engine.cleanUp()
+        withContext(Dispatchers.IO) {
+            mutex.withLock {
+                val state = engine.state.first {
+                    it is InferenceEngine.State.Initialized ||
+                        it is InferenceEngine.State.ModelReady ||
+                        it is InferenceEngine.State.Error
+                }
+                if (state is InferenceEngine.State.ModelReady || state is InferenceEngine.State.Error) {
+                    engine.cleanUp()
+                }
             }
         }
     }
